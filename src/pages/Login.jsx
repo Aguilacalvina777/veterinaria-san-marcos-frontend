@@ -8,7 +8,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, notice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -47,33 +47,6 @@ export default function Login() {
     }
   };
 
-  const handleQuickLogin = async (demoEmail, demoPass) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setLoading(true);
-    try {
-      const res = await login(demoEmail, demoPass);
-      setLoading(false);
-      if (res.success) {
-        if (
-          res.user.role === 'Administrador' ||
-          res.user.role === 'Recepcionista' ||
-          res.user.roleCode === 'ADMIN' ||
-          res.user.roleCode === 'RECEPCIONISTA'
-        ) {
-          navigate('/admin');
-        } else {
-          navigate('/');
-        }
-      } else {
-        setError(res.message);
-      }
-    } catch (err) {
-      setLoading(false);
-      setError(err.message || 'Error en inicio de sesión');
-    }
-  };
-
   return (
     <div className="container py-5">
       <div className="row justify-content-center">
@@ -87,6 +60,13 @@ export default function Login() {
               </p>
             </div>
 
+            {notice && !error && (
+              <div className="alert alert-warning py-2 px-3 small d-flex align-items-center mb-3">
+                <i className="bi bi-info-circle-fill me-2 fs-5"></i>
+                <span>{notice}</span>
+              </div>
+            )}
+
             {error && (
               <div className="alert alert-danger py-2 px-3 small d-flex align-items-center mb-3" data-testid="login-error">
                 <i className="bi bi-exclamation-octagon-fill me-2 fs-5"></i>
@@ -96,15 +76,15 @@ export default function Login() {
 
             <form onSubmit={handleSubmit} noValidate>
               <div className="mb-3">
-                <label className="form-label small fw-semibold">Correo Electrónico</label>
+                <label className="form-label small fw-semibold">Usuario o Correo Electrónico</label>
                 <div className="input-group">
                   <span className="input-group-text bg-light border-end-0">
                     <i className="bi bi-envelope text-muted"></i>
                   </span>
                   <input
-                    type="email"
+                    type="text"
                     className="form-control border-start-0"
-                    placeholder="ejemplo@correo.cl"
+                    placeholder="usuario o ejemplo@correo.cl"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     data-testid="email-input"
@@ -139,39 +119,11 @@ export default function Login() {
               </button>
             </form>
 
-            {/* Quick Demo Access for Teachers & Evaluators */}
-            <div className="mt-4 pt-3 border-top text-center">
-              <span className="badge bg-light text-dark border mb-2">Accesos Rápidos de Demostración</span>
-              <div className="d-flex flex-column gap-2 small">
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('admin', 'Admin123!')}
-                  className="btn btn-outline-danger btn-sm text-start d-flex justify-content-between align-items-center"
-                >
-                  <span>👑 <strong>Administrador:</strong> Dra. Carolina Morales</span>
-                  <span className="badge bg-danger">admin / Admin123!</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('recep', 'Recep123!')}
-                  className="btn btn-outline-info btn-sm text-start d-flex justify-content-between align-items-center text-dark"
-                >
-                  <span>📋 <strong>Recepcionista:</strong> Valeria Muñoz</span>
-                  <span className="badge bg-info text-dark">recep / Recep123!</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('cliente', 'Cliente123!')}
-                  className="btn btn-outline-success btn-sm text-start d-flex justify-content-between align-items-center"
-                >
-                  <span>🐾 <strong>Cliente / Dueño:</strong> Carlos González</span>
-                  <span className="badge bg-success">cliente / Cliente123!</span>
-                </button>
-              </div>
-            </div>
-
             <div className="mt-4 text-center small text-muted">
-              ¿No tienes cuenta? <Link to="/registro" className="fw-semibold text-teal" style={{ color: '#0d9488' }}>Regístrate aquí</Link>
+              ¿No tienes cuenta?{' '}
+              <Link to="/registro" className="fw-semibold text-teal" style={{ color: '#0d9488' }}>
+                Regístrate aquí
+              </Link>
             </div>
           </div>
         </div>

@@ -1,11 +1,36 @@
-import React from 'react';
-import { getProducts, getAppointments, getOrders } from '../../services/storageService';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { productosApi, citasApi, ordenesApi } from '../../services/api';
 import { formatPrice } from '../../components/ProductCard';
 
 export default function AdminReports() {
-  const products = getProducts();
-  const appointments = getAppointments();
-  const orders = getOrders();
+  const { token } = useAuth();
+  const [products, setProducts] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    Promise.all([
+      productosApi.getAll(),
+      citasApi.getAll(token),
+      ordenesApi.getAll(token)
+    ])
+      .then(([prods, citas, ords]) => {
+        if (!active) return;
+        setProducts(prods || []);
+        setAppointments(citas || []);
+        setOrders(ords || []);
+      })
+      .catch(err => {
+        if (active) setError(err.message || 'No fue posible cargar los reportes desde el servidor.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   const totalSales = orders.reduce((sum, o) => sum + (o.total || 0), 0);
 

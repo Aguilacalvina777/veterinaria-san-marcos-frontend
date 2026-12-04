@@ -10,51 +10,10 @@ export default function OrderSuccess() {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  // If accessed directly without state, fallback to sample order
-  const order = location.state?.order || {
-    id: '20240705',
-    createdAt: new Date().toISOString(),
-    customer: {
-      firstName: 'pedro',
-      lastName: 'hacker',
-      email: 'pedro.hacker20@example.com',
-      street: 'Los crisantemos, Edificio Norte',
-      apt: 'Depto 603',
-      region: 'Región Metropolitana de Santiago',
-      comuna: 'Cerrillos',
-      notes: 'El martes no estaremos en el depto, pero puede dejárselo con el conserje.'
-    },
-    items: [
-      {
-        code: 'ME004',
-        name: 'Nexgard Masticable',
-        price: 9500,
-        quantity: 1,
-        subtotal: 9500,
-        image: 'https://images.unsplash.com/photo-1576201836106-db1758fd1c97?w=500&auto=format&fit=crop&q=60'
-      },
-      {
-        code: 'ME001',
-        name: 'Amoxibay 250mg',
-        price: 4200,
-        quantity: 1,
-        subtotal: 4200,
-        image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500&auto=format&fit=crop&q=60'
-      },
-      {
-        code: 'ME021',
-        name: 'Omega Vet 3-6-9',
-        price: 8900,
-        quantity: 1,
-        subtotal: 8900,
-        image: 'https://images.unsplash.com/photo-1512069772995-ec65ed45afd6?w=500&auto=format&fit=crop&q=60'
-      }
-    ],
-    total: 22600,
-    paymentMethod: 'Webpay Plus / Débito'
-  };
+  const order = location.state?.order || null;
 
   useEffect(() => {
+    if (!order) return;
     // Confetti effect on mount
     try {
       confetti({
@@ -65,7 +24,26 @@ export default function OrderSuccess() {
     } catch {
       // Ignored if canvas not available
     }
-  }, []);
+  }, [order]);
+
+  if (!order) {
+    return (
+      <div className="container py-5 text-center">
+        <div className="card border-0 shadow-sm p-5 max-w-md mx-auto bg-white">
+          <i className="bi bi-receipt fs-1 text-muted mb-3"></i>
+          <h4 className="fw-bold text-dark">No hay una orden confirmada</h4>
+          <p className="text-muted small">
+            Para ver un comprobante de compra, primero debes completar un pedido conectado al servidor.
+          </p>
+          <div>
+            <Link to="/catalogo" className="btn btn-primary mt-2">
+              Ir al Catálogo
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleSendEmail = () => {
     setEmailSent(true);

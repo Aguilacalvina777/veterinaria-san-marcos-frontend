@@ -1,35 +1,66 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import {
-  getProducts,
-  getCriticalStockProducts,
-  getAppointments,
-  getOrders,
-  getUsers,
-  resetToDefaults
-} from '../../services/storageService';
+  productosApi,
+  citasApi,
+  ordenesApi,
+  usuariosApi
+} from '../../services/api';
 import { formatPrice } from '../../components/ProductCard';
 
 export default function AdminDashboard() {
-  const [products] = useState(() => getProducts());
-  const [criticalProducts] = useState(() => getCriticalStockProducts());
-  const [appointments] = useState(() => getAppointments());
-  const [orders] = useState(() => getOrders());
-  const [users] = useState(() => getUsers());
-  const [resetMessage, setResetMessage] = useState(false);
+  const { token, isAdmin } = useAuth();
+  const [products, setProducts] = useState([]);
+  const [criticalProducts, setCriticalProducts] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+
+    const requests = [
+      productosApi.getAll(),
+      productosApi.getCriticos(token),
+      citasApi.getAll(token),
+      ordenesApi.getAll(token),
+      isAdmin ? usuariosApi.getAll(token) : Promise.resolve([])
+    ];
+
+    Promise.all(requests)
+      .then(([prods, criticos, citas, ords, usrs]) => {
+        if (!active) return;
+        setProducts(prods || []);
+        setCriticalProducts(criticos || []);
+        setAppointments(citas || []);
+        setOrders(ords || []);
+        setUsers(usrs || []);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message ||
+              'No fue posible cargar las métricas administrativas desde el servidor.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token, isAdmin]);
 
   const pendingApts = appointments.filter(a => a.status === 'Pendiente').length;
   const totalSales = orders.reduce((sum, o) => sum + (o.total || 0), 0);
-
-  const handleResetData = () => {
-    if (window.confirm('¿Deseas restablecer todos los datos del sistema a los valores iniciales de fábrica?')) {
-      resetToDefaults();
-      setResetMessage(true);
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
-    }
-  };
 
   return (
     <div>
@@ -41,15 +72,19 @@ export default function AdminDashboard() {
             Resumen en tiempo real de operaciones, inventario farmacéutico y citas médicas.
           </p>
         </div>
-
-        <button onClick={handleResetData} className="btn btn-outline-secondary btn-sm">
-          <i className="bi bi-arrow-counterclockwise me-1"></i>Restablecer datos demo
-        </button>
       </div>
 
-      {resetMessage && (
-        <div className="alert alert-info py-2 small mb-4">
-          Datos restablecidos correctamente. Recargando...
+      {error && (
+        <div className="alert alert-danger d-flex align-items-center mb-4">
+          <i className="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="alert alert-light border d-flex align-items-center mb-4">
+          <span className="spinner-border spinner-border-sm me-2 text-primary"></span>
+          <span>Cargando datos reales desde el servidor...</span>
         </div>
       )}
 

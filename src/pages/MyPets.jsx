@@ -1,16 +1,49 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getPetsByOwner, getAppointmentsByOwner, getPets } from '../services/storageService';
+import { mascotasApi, citasApi } from '../services/api';
 
 export default function MyPets() {
-  const { user, login } = useAuth();
-  // If user is logged in, show their pets; otherwise show demo pets for Carlos Gonzalez
-  const targetUserId = user?.id || 'USR003';
-  const pets = getPetsByOwner(targetUserId);
-  const appointments = getAppointmentsByOwner(targetUserId);
+  const { user, token, isAuthenticated } = useAuth();
+  const [pets, setPets] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [selectedPet, setSelectedPet] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const [selectedPet, setSelectedPet] = useState(() => (pets.length > 0 ? pets[0] : null));
+  useEffect(() => {
+    if (!isAuthenticated || !token) {
+      setPets([]);
+      setAppointments([]);
+      setSelectedPet(null);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError('');
+    Promise.all([mascotasApi.getMisMascotas(token), citasApi.getMisCitas(token)])
+      .then(([petsData, citasData]) => {
+        if (!active) return;
+        setPets(petsData || []);
+        setAppointments(citasData || []);
+        setSelectedPet((petsData || [])[0] || null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err.message || 'No fue posible cargar tus mascotas y citas desde el servidor.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, token]);
 
   return (
     <div className="container py-5">
@@ -29,18 +62,29 @@ export default function MyPets() {
         </Link>
       </div>
 
-      {!user && (
+      {!isAuthenticated && (
         <div className="alert alert-warning d-flex align-items-center justify-content-between mb-4">
           <div>
-            <i className="bi bi-exclamation-circle-fill me-2 fs-5"></i>
-            <span>Estás viendo la vista previa como el cliente demo <strong>Carlos González</strong>.</span>
+            <i className="bi bi-shield-lock-fill me-2 fs-5"></i>
+            <span>Inicia sesión con tu cuenta para consultar tus mascotas y citas registradas.</span>
           </div>
-          <button
-            onClick={() => login('cliente@gmail.com', '123')}
-            className="btn btn-warning btn-sm fw-bold text-dark"
-          >
-            Iniciar sesión como Cliente
-          </button>
+          <Link to="/login" className="btn btn-warning btn-sm fw-bold text-dark">
+            Iniciar Sesión
+          </Link>
+        </div>
+      )}
+
+      {error && (
+        <div className="alert alert-danger d-flex align-items-center mb-4">
+          <i className="bi bi-wifi-off me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="text-center py-4">
+          <div className="spinner-border text-primary" role="status"></div>
+          <p className="text-muted small mt-2">Cargando mascotas y citas...</p>
         </div>
       )}
 

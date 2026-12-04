@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import ProductCard, { formatPrice } from '../components/ProductCard';
 import ServiceCard from '../components/ServiceCard';
 import { CartProvider } from '../context/CartContext';
+import Home from '../pages/Home';
 import { BrowserRouter } from 'react-router-dom';
 
 const mockProduct = {
@@ -99,5 +100,27 @@ describe('Componentes: ProductCard y ServiceCard', () => {
       'href',
       '/agendar?service=VA002'
     );
+  });
+
+  it('5. Home renderiza su estructura y muestra aviso claro cuando el backend está apagado', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network error'));
+
+    render(
+      <BrowserRouter>
+        <CartProvider>
+          <Home />
+        </CartProvider>
+      </BrowserRouter>
+    );
+
+    expect(
+      screen.getByText(/Cuidado Veterinario Integral con Amor y Excelencia/i)
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(/No se pudo conectar con el servidor/i)
+    ).toBeInTheDocument();
+
+    fetchSpy.mockRestore();
   });
 });

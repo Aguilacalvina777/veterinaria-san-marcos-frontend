@@ -1,12 +1,40 @@
-import React, { useState, useMemo } from 'react';
-import { getServices } from '../services/storageService';
+import React, { useState, useMemo, useEffect } from 'react';
+import { serviciosApi } from '../services/api';
 import ServiceCard from '../components/ServiceCard';
 
 export default function Services() {
-  const [services] = useState(() => getServices());
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState('Todas');
   const [search, setSearch] = useState('');
   const [speciesFilter, setSpeciesFilter] = useState('Todas');
+
+  useEffect(() => {
+    let active = true;
+    async function loadServices() {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await serviciosApi.getAll();
+        if (active) setServices(data || []);
+      } catch (err) {
+        if (active) {
+          setError(
+            err.message ||
+              'No fue posible cargar los servicios clínicos desde el servidor.'
+          );
+          setServices([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadServices();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = ['Todas', 'Consultas', 'Vacunación', 'Cirugía', 'Desparasitación', 'Exámenes', 'Otros'];
 
@@ -81,15 +109,29 @@ export default function Services() {
       </div>
 
       {/* Grid */}
-      <div className="row g-4">
-        {filteredServices.map(service => (
-          <div key={service.code} className="col-12 col-md-6 col-lg-4">
-            <ServiceCard service={service} />
-          </div>
-        ))}
-      </div>
+      {error && (
+        <div className="alert alert-warning d-flex align-items-center mb-4">
+          <i className="bi bi-wifi-off me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
 
-      {filteredServices.length === 0 && (
+      {loading ? (
+        <div className="text-center py-5">
+          <div className="spinner-border text-primary" role="status"></div>
+          <p className="text-muted small mt-2">Cargando servicios clínicos...</p>
+        </div>
+      ) : (
+        <div className="row g-4">
+          {filteredServices.map(service => (
+            <div key={service.code} className="col-12 col-md-6 col-lg-4">
+              <ServiceCard service={service} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && filteredServices.length === 0 && (
         <div className="text-center py-5 bg-white rounded-3 shadow-sm">
           <p className="text-muted mb-0">No se encontraron servicios con los filtros aplicados.</p>
         </div>

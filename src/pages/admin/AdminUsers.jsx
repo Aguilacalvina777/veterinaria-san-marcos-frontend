@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
-import { getUsers, createUser, updateUser, toggleUserStatus } from '../../services/storageService';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { usuariosApi } from '../../services/api';
+
+const ROLE_TO_BACKEND = {
+  Administrador: 'ADMIN',
+  Recepcionista: 'RECEPCIONISTA',
+  'Dueño de mascota': 'CLIENTE',
+  ADMIN: 'ADMIN',
+  RECEPCIONISTA: 'RECEPCIONISTA',
+  CLIENTE: 'CLIENTE'
+};
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState(() => getUsers());
+  const { token } = useAuth();
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentUser, setCurrentUser] = useState({
     id: '',
+    username: '',
     name: '',
     email: '',
     role: 'Dueño de mascota',
@@ -16,45 +30,84 @@ export default function AdminUsers() {
     password: ''
   });
 
-  const refresh = () => setUsers(getUsers());
+  const refresh = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await usuariosApi.getAll(token);
+      setUsers(data || []);
+    } catch (err) {
+      setError(err.message || 'No fue posible cargar los usuarios desde el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const handleOpenCreate = () => {
     setIsEditing(false);
     setCurrentUser({
       id: '',
+      username: '',
       name: '',
       email: '',
       role: 'Dueño de mascota',
       phone: '',
       rut: '',
-      password: '123'
+      password: ''
     });
     setShowModal(true);
   };
 
   const handleOpenEdit = (user) => {
     setIsEditing(true);
-    setCurrentUser({ ...user });
+    setCurrentUser({ ...user, password: '' });
     setShowModal(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!currentUser.name || !currentUser.email) return;
+    setError('');
 
-    if (isEditing) {
-      updateUser(currentUser.id, currentUser);
-    } else {
-      createUser(currentUser);
+    const payload = {
+      username: currentUser.username || currentUser.email.split('@')[0],
+      nombre: currentUser.name,
+      email: currentUser.email,
+      telefono: currentUser.phone,
+      rut: currentUser.rut,
+      rol: ROLE_TO_BACKEND[currentUser.role] || 'CLIENTE',
+      activo: true
+    };
+    if (currentUser.password) {
+      payload.password = currentUser.password;
     }
 
-    setShowModal(false);
-    refresh();
+    try {
+      if (isEditing) {
+        await usuariosApi.update(currentUser.id, payload, token);
+      } else {
+        await usuariosApi.create(payload, token);
+      }
+      setShowModal(false);
+      await refresh();
+    } catch (err) {
+      setError(err.message || 'No se pudo guardar el usuario en el servidor.');
+    }
   };
 
-  const handleToggle = (id) => {
-    toggleUserStatus(id);
-    refresh();
+  const handleToggle = async (id) => {
+    setError('');
+    try {
+      await usuariosApi.toggleActivo(id, token);
+      await refresh();
+    } catch (err) {
+      setError(err.message || 'No se pudo cambiar el estado del usuario.');
+    }
   };
 
   const filtered = users.filter(u =>

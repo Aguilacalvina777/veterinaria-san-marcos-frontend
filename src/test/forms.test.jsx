@@ -26,6 +26,12 @@ describe('Formularios, Validaciones y Eventos', () => {
   });
 
   it('6. Login muestra error con credenciales incorrectas', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ error: 'Correo o contraseña incorrectos.' })
+    });
+
     render(
       <BrowserRouter>
         <AuthProvider>
@@ -45,6 +51,8 @@ describe('Formularios, Validaciones y Eventos', () => {
     expect(
       await screen.findByText('Correo o contraseña incorrectos.')
     ).toBeInTheDocument();
+
+    fetchSpy.mockRestore();
   });
 
   it('7. Contact valida campos obligatorios y formato de correo electrónico', async () => {

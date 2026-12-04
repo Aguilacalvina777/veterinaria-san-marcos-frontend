@@ -1,10 +1,29 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getProducts, getServices } from '../services/storageService';
+import { productosApi, serviciosApi } from '../services/api';
 
 export default function Categories() {
-  const products = getProducts();
-  const services = getServices();
+  const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([productosApi.getAll(), serviciosApi.getAll()])
+      .then(([prods, servs]) => {
+        if (!active) return;
+        setProducts(prods || []);
+        setServices(servs || []);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || 'No fue posible conectar con el servidor para contar categorías.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const productCategories = [
     { name: 'Antibióticos', icon: 'bi-capsule', desc: 'Tratamientos bacterianos respiratorios, dérmicos y digestivos' },
@@ -39,6 +58,13 @@ export default function Categories() {
           Accede rápidamente a nuestros medicamentos farmacéuticos y servicios clínicos organizados por área de atención.
         </p>
       </div>
+
+      {error && (
+        <div className="alert alert-warning d-flex align-items-center mb-4">
+          <i className="bi bi-wifi-off me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Categorías de Farmacia */}
       <div className="mb-5">

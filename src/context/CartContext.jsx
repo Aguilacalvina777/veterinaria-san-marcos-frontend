@@ -1,22 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
-  const [items, setItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('vsm_cart');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
+  // Carrito en memoria durante la sesión activa (sin persistencia local de compras)
+  const [items, setItems] = useState([]);
   const [notification, setNotification] = useState(null);
-
-  useEffect(() => {
-    localStorage.setItem('vsm_cart', JSON.stringify(items));
-  }, [items]);
 
   const showNotification = (message) => {
     setNotification(message);

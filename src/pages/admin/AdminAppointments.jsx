@@ -1,19 +1,52 @@
-import React, { useState } from 'react';
-import { getAppointments, updateAppointment, deleteAppointment } from '../../services/storageService';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { citasApi } from '../../services/api';
+
+const STATUS_TO_BACKEND = {
+  Pendiente: 'PENDIENTE',
+  Confirmada: 'CONFIRMADA',
+  Reagendada: 'REAGENDADA',
+  Completada: 'COMPLETADA',
+  Cancelada: 'CANCELADA'
+};
 
 export default function AdminAppointments() {
-  const [appointments, setAppointments] = useState(() => getAppointments());
+  const { token } = useAuth();
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [filterStatus, setFilterStatus] = useState('Todas');
   const [search, setSearch] = useState('');
   const [editingApt, setEditingApt] = useState(null);
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
 
-  const refresh = () => setAppointments(getAppointments());
+  const refresh = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await citasApi.getAll(token);
+      setAppointments(data || []);
+    } catch (err) {
+      setError(err.message || 'No fue posible cargar las citas desde el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
-  const handleStatusChange = (id, newStatus) => {
-    updateAppointment(id, { status: newStatus });
+  useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  const handleStatusChange = async (id, newStatus) => {
+    setError('');
+    try {
+      await citasApi.cambiarEstado(id, STATUS_TO_BACKEND[newStatus] || newStatus, {}, token);
+      await refresh();
+    } catch (err) {
+      setError(err.message || 'No se pudo actualizar el estado de la cita.');
+    }
   };
 
   const handleOpenReschedule = (apt) => {
@@ -22,23 +55,34 @@ export default function AdminAppointments() {
     setNewTime(apt.time);
   };
 
-  const handleSaveReschedule = (e) => {
+  const handleSaveReschedule = async (e) => {
     e.preventDefault();
     if (editingApt && newDate && newTime) {
-      updateAppointment(editingApt.id, {
-        date: newDate,
-        time: newTime,
-        status: 'Reagendada'
-      });
-      setEditingApt(null);
-      refresh();
+      setError('');
+      try {
+        await citasApi.cambiarEstado(
+          editingApt.id,
+          'REAGENDADA',
+          { fecha: newDate, hora: newTime },
+          token
+        );
+        setEditingApt(null);
+        await refresh();
+      } catch (err) {
+        setError(err.message || 'No se pudo reagendar la cita en el servidor.');
+      }
     }
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm('¿Seguro que deseas eliminar esta cita del registro?')) {
-      deleteAppointment(id);
-      refresh();
+      setError('');
+      try {
+        await citasApi.delete(id, token);
+        await refresh();
+      } catch (err) {
+        setError(err.message || 'No se pudo eliminar la cita en el servidor.');
+      }
     }
   };
 
@@ -61,6 +105,20 @@ export default function AdminAppointments() {
           </p>
         </div>
       </div>
+
+      {error && (
+        <div className="alert alert-danger d-flex align-items-center mb-4">
+          <i className="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="alert alert-light border d-flex align-items-center mb-4">
+          <span className="spinner-border spinner-border-sm me-2 text-primary"></span>
+          <span>Cargando citas desde el servidor...</span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="card border-0 shadow-sm p-3 mb-4 bg-white">

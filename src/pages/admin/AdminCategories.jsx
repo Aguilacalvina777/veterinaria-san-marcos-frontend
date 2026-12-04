@@ -1,7 +1,27 @@
-import React, { useState } from 'react';
-import { getProducts, getServices } from '../../services/storageService';
+import React, { useState, useEffect } from 'react';
+import { productosApi, serviciosApi } from '../../services/api';
 
 export default function AdminCategories() {
+  const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([productosApi.getAll(), serviciosApi.getAll()])
+      .then(([prods, servs]) => {
+        if (!active) return;
+        setProducts(prods || []);
+        setServices(servs || []);
+      })
+      .catch(err => {
+        if (active) setError(err.message || 'No fue posible cargar las categorías desde el servidor.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [categories, setCategories] = useState([
     { id: 1, name: 'Antibióticos', type: 'Farmacia', description: 'Tratamientos antimicrobianos de amplio espectro' },
     { id: 2, name: 'Antiparasitarios', type: 'Farmacia', description: 'Control de pulgas, garrapatas y parásitos internos' },
@@ -40,9 +60,6 @@ export default function AdminCategories() {
       setCategories(categories.filter(c => c.id !== id));
     }
   };
-
-  const products = getProducts();
-  const services = getServices();
 
   const getUsageCount = (cat) => {
     if (cat.type === 'Farmacia') {

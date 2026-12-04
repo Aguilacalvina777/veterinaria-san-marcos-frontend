@@ -1,21 +1,64 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getProducts, getServices } from '../services/storageService';
+import { productosApi, serviciosApi } from '../services/api';
 import ProductCard from '../components/ProductCard';
 import ServiceCard from '../components/ServiceCard';
 import ClinicMap from '../components/ClinicMap';
 import { initialBlogPosts } from '../data/mockData';
 
 export default function Home() {
-  const [products] = useState(() => getProducts().slice(0, 4));
-  const [services] = useState(() => getServices().slice(0, 4));
+  const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [totalServicesCount, setTotalServicesCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadData() {
+      setLoading(true);
+      setApiError('');
+      try {
+        const [prods, servs] = await Promise.all([
+          productosApi.getAll(),
+          serviciosApi.getAll()
+        ]);
+        if (!active) return;
+        const safeProds = Array.isArray(prods) ? prods : [];
+        const safeServs = Array.isArray(servs) ? servs : [];
+        setProducts(safeProds.slice(0, 4));
+        setServices(safeServs.slice(0, 4));
+        setTotalServicesCount(safeServs.length);
+      } catch {
+        if (!active) return;
+        setProducts([]);
+        setServices([]);
+        setTotalServicesCount(0);
+        setApiError(
+          'No se pudo conectar con el servidor. Algunas funciones como catálogo en vivo, citas y compras no están disponibles.'
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div>
       {/* Hero Banner */}
       <section className="py-5 bg-light border-bottom">
         <div className="container">
+          {apiError && (
+            <div className="alert alert-warning d-flex align-items-center mb-3">
+              <i className="bi bi-wifi-off me-2 fs-5"></i>
+              <span>{apiError}</span>
+            </div>
+          )}
           <div className="hero-banner p-4 p-md-5 rounded-4 shadow-sm text-white">
             <div className="row align-items-center">
               <div className="col-lg-8">
@@ -96,17 +139,30 @@ export default function Home() {
               <h2 className="fw-bold text-dark mb-0">Atención Veterinaria Profesional</h2>
             </div>
             <Link to="/servicios" className="btn btn-outline-primary btn-sm">
-              Ver todos ({getServices().length}) <i className="bi bi-arrow-right ms-1"></i>
+              Ver todos{totalServicesCount > 0 ? ` (${totalServicesCount})` : ''} <i className="bi bi-arrow-right ms-1"></i>
             </Link>
           </div>
 
-          <div className="row g-4">
-            {services.map(service => (
-              <div key={service.code} className="col-12 col-md-6 col-lg-3">
-                <ServiceCard service={service} />
-              </div>
-            ))}
-          </div>
+          {loading ? (
+            <div className="text-center py-4">
+              <div className="spinner-border text-primary" role="status"></div>
+              <p className="text-muted small mt-2 mb-0">Cargando servicios...</p>
+            </div>
+          ) : services.length > 0 ? (
+            <div className="row g-4">
+              {services.map(service => (
+                <div key={service.code} className="col-12 col-md-6 col-lg-3">
+                  <ServiceCard service={service} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="alert alert-light border text-muted text-center mb-0">
+              {apiError
+                ? 'Servicios no disponibles sin conexión con el servidor.'
+                : 'No hay servicios registrados en este momento.'}
+            </div>
+          )}
         </div>
       </section>
 
@@ -123,13 +179,26 @@ export default function Home() {
             </Link>
           </div>
 
-          <div className="row g-4">
-            {products.map(product => (
-              <div key={product.code} className="col-12 col-sm-6 col-lg-3">
-                <ProductCard product={product} onViewDetail={setSelectedProduct} />
-              </div>
-            ))}
-          </div>
+          {loading ? (
+            <div className="text-center py-4">
+              <div className="spinner-border text-primary" role="status"></div>
+              <p className="text-muted small mt-2 mb-0">Cargando productos...</p>
+            </div>
+          ) : products.length > 0 ? (
+            <div className="row g-4">
+              {products.map(product => (
+                <div key={product.code} className="col-12 col-sm-6 col-lg-3">
+                  <ProductCard product={product} onViewDetail={setSelectedProduct} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="alert alert-light border text-muted text-center mb-0">
+              {apiError
+                ? 'Catálogo de farmacia no disponible sin conexión con el servidor.'
+                : 'No hay productos registrados en este momento.'}
+            </div>
+          )}
         </div>
       </section>
 

@@ -1,20 +1,17 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { updateUser } from '../../services/storageService';
 
 export default function AdminProfile() {
   const { user } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const handleSave = (e) => {
     e.preventDefault();
-    if (user) {
-      updateUser(user.id, { name, phone });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    }
+    setNotice(
+      'La actualización de datos personales se gestiona desde el módulo de Usuarios por un Administrador.'
+    );
   };
 
   return (
@@ -27,10 +24,10 @@ export default function AdminProfile() {
       <div className="row justify-content-center">
         <div className="col-lg-7">
           <div className="card border-0 shadow-sm p-4 bg-white">
-            {saved && (
-              <div className="alert alert-success py-2 px-3 small d-flex align-items-center mb-3">
-                <i className="bi bi-check-circle-fill me-2"></i>
-                <span>¡Perfil actualizado con éxito!</span>
+            {notice && (
+              <div className="alert alert-info py-2 px-3 small d-flex align-items-center mb-3">
+                <i className="bi bi-info-circle-fill me-2"></i>
+                <span>{notice}</span>
               </div>
             )}
 

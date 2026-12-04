@@ -1,19 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  getProducts,
-  createProduct,
-  updateProduct,
-  deleteProduct,
-  getCriticalStockProducts
-} from '../../services/storageService';
+import { useAuth } from '../../context/AuthContext';
+import { productosApi } from '../../services/api';
 import { formatPrice } from '../../components/ProductCard';
 
 export default function AdminProducts() {
   const [searchParams] = useSearchParams();
   const initialFilter = searchParams.get('filter') === 'critical';
+  const { token } = useAuth();
 
-  const [products, setProducts] = useState(() => getProducts());
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [showCriticalOnly, setShowCriticalOnly] = useState(initialFilter);
 
@@ -21,6 +19,7 @@ export default function AdminProducts() {
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [currentProduct, setCurrentProduct] = useState({
+    id: null,
     code: '',
     name: '',
     category: 'Antibióticos',
@@ -35,11 +34,27 @@ export default function AdminProducts() {
     image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500&auto=format&fit=crop&q=60'
   });
 
-  const refresh = () => setProducts(getProducts());
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await productosApi.getAll();
+      setProducts(data || []);
+    } catch (err) {
+      setError(err.message || 'No fue posible cargar los productos desde el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const handleOpenCreate = () => {
     setIsEditing(false);
     setCurrentProduct({
+      id: null,
       code: `ME0${products.length + 1}`,
       name: '',
       category: 'Antibióticos',
@@ -65,24 +80,33 @@ export default function AdminProducts() {
     setShowModal(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!currentProduct.name || !currentProduct.code) return;
+    setError('');
 
-    if (isEditing) {
-      updateProduct(currentProduct.code, currentProduct);
-    } else {
-      createProduct(currentProduct);
+    try {
+      if (isEditing && currentProduct.id) {
+        await productosApi.update(currentProduct.id, currentProduct, token);
+      } else {
+        await productosApi.create(currentProduct, token);
+      }
+      setShowModal(false);
+      await refresh();
+    } catch (err) {
+      setError(err.message || 'No se pudo guardar el producto en el servidor.');
     }
-
-    setShowModal(false);
-    refresh();
   };
 
-  const handleDelete = (code) => {
-    if (window.confirm(`¿Estás seguro de eliminar el producto ${code}?`)) {
-      deleteProduct(code);
-      refresh();
+  const handleDelete = async (product) => {
+    if (window.confirm(`¿Estás seguro de eliminar el producto ${product.code}?`)) {
+      setError('');
+      try {
+        await productosApi.delete(product.id, token);
+        await refresh();
+      } catch (err) {
+        setError(err.message || 'No se pudo eliminar el producto en el servidor.');
+      }
     }
   };
 
@@ -109,6 +133,20 @@ export default function AdminProducts() {
           <i className="bi bi-plus-lg me-1"></i>Nuevo Producto
         </button>
       </div>
+
+      {error && (
+        <div className="alert alert-danger d-flex align-items-center mb-4">
+          <i className="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="alert alert-light border d-flex align-items-center mb-4">
+          <span className="spinner-border spinner-border-sm me-2 text-primary"></span>
+          <span>Cargando inventario desde el servidor...</span>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="card border-0 shadow-sm p-3 mb-4 bg-white">
@@ -209,7 +247,7 @@ export default function AdminProducts() {
                           <i className="bi bi-pencil"></i>
                         </button>
                         <button
-                          onClick={() => handleDelete(p.code)}
+                          onClick={() => handleDelete(p)}
                           className="btn btn-outline-danger"
                           title="Eliminar producto"
                         >

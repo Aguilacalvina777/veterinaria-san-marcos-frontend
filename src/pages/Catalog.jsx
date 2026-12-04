@@ -1,19 +1,47 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getProducts } from '../services/storageService';
+import { productosApi } from '../services/api';
 import ProductCard from '../components/ProductCard';
 
 export default function Catalog() {
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category') || 'Todas';
 
-  const [products] = useState(() => getProducts());
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedSpecies, setSelectedSpecies] = useState('Todas');
   const [sortBy, setSortBy] = useState('name-asc');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProducts() {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await productosApi.getAll();
+        if (active) setProducts(data || []);
+      } catch (err) {
+        if (active) {
+          setError(
+            err.message ||
+              'No fue posible obtener el catálogo de farmacia desde el servidor.'
+          );
+          setProducts([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadProducts();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = useMemo(() => {
     const set = new Set(products.map(p => p.category));
@@ -152,7 +180,19 @@ export default function Catalog() {
       </div>
 
       {/* Product Grid */}
-      {filteredProducts.length > 0 ? (
+      {error && (
+        <div className="alert alert-warning d-flex align-items-center mb-4">
+          <i className="bi bi-wifi-off me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-5">
+          <div className="spinner-border text-primary" role="status"></div>
+          <p className="text-muted small mt-2">Cargando catálogo desde el servidor...</p>
+        </div>
+      ) : filteredProducts.length > 0 ? (
         <div className="row g-4" data-testid="products-grid">
           {filteredProducts.map(product => (
             <div key={product.code} className="col-12 col-sm-6 col-md-4 col-lg-3">

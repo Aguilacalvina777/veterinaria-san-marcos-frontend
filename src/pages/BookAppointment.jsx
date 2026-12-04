@@ -1,26 +1,28 @@
-import React, { useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getServices, createAppointment, getPetsByOwner } from '../services/storageService';
+import { serviciosApi, citasApi, mascotasApi } from '../services/api';
 
 export default function BookAppointment() {
   const [searchParams] = useSearchParams();
   const preselectedServiceCode = searchParams.get('service') || '';
 
-  const { user } = useAuth();
+  const { user, token, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  const services = getServices();
-  const userPets = user ? getPetsByOwner(user.id) : [];
+  const [services, setServices] = useState([]);
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     ownerName: user?.name || '',
     phone: user?.phone || '',
     email: user?.email || '',
-    petName: userPets.length > 0 ? userPets[0].name : '',
-    species: userPets.length > 0 ? userPets[0].species : 'Perro',
-    serviceCode: preselectedServiceCode || (services[0]?.code || 'SV001'),
-    date: new Date(Date.now() + 86400000).toISOString().split('T')[0], // tomorrow
+    petName: '',
+    species: 'Perro',
+    serviceCode: preselectedServiceCode || 'SV001',
+    date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
     time: '10:00',
     notes: ''
   });
@@ -28,6 +30,57 @@ export default function BookAppointment() {
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState(false);
   const [createdApt, setCreatedApt] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    serviciosApi
+      .getAll()
+      .then((data) => {
+        if (!active) return;
+        setServices(data || []);
+        if (!preselectedServiceCode && data?.length > 0) {
+          setFormData((prev) => ({ ...prev, serviceCode: data[0].code }));
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setSubmitError(err.message || 'No fue posible cargar los servicios desde el servidor.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingServices(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [preselectedServiceCode]);
+
+  useEffect(() => {
+    if (user) {
+      setFormData((prev) => ({
+        ...prev,
+        ownerName: prev.ownerName || user.name || '',
+        email: prev.email || user.email || '',
+        phone: prev.phone || user.phone || ''
+      }));
+    }
+    if (isAuthenticated && token) {
+      mascotasApi
+        .getMisMascotas(token)
+        .then((pets) => {
+          if (pets?.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              petName: prev.petName || pets[0].name,
+              species: pets[0].species || prev.species
+            }));
+          }
+        })
+        .catch(() => {
+          /* opcional si no tiene mascotas aún */
+        });
+    }
+  }, [user, isAuthenticated, token]);
 
   const validate = () => {
     const errs = {};
@@ -39,32 +92,50 @@ export default function BookAppointment() {
     return errs;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+
+    if (!isAuthenticated || !token) {
+      setSubmitError('Debes iniciar sesión para agendar una cita médica en el sistema.');
+      return;
+    }
+
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
 
-    const selectedService = services.find(s => s.code === formData.serviceCode);
+    const selectedService = services.find((s) => s.code === formData.serviceCode);
 
-    const apt = createAppointment({
-      ownerId: user?.id || 'GUEST',
-      ownerName: formData.ownerName,
-      phone: formData.phone,
-      email: formData.email,
-      petName: formData.petName,
-      species: formData.species,
-      serviceCode: formData.serviceCode,
-      serviceName: selectedService ? selectedService.name : 'Consulta',
-      date: formData.date,
-      time: formData.time,
-      notes: formData.notes
-    });
-
-    setCreatedApt(apt);
-    setSuccess(true);
+    setSubmitting(true);
+    try {
+      const apt = await citasApi.create(
+        {
+          fecha: formData.date,
+          hora: formData.time,
+          mascotaNombre: formData.petName,
+          mascotaEspecie: formData.species,
+          servicioCodigo: formData.serviceCode,
+          servicioNombre: selectedService ? selectedService.name : 'Consulta general',
+          tutorNombre: formData.ownerName,
+          tutorTelefono: formData.phone,
+          tutorEmail: formData.email,
+          notas: formData.notes
+        },
+        token
+      );
+      setCreatedApt(apt);
+      setSuccess(true);
+    } catch (err) {
+      setSubmitError(
+        err.message ||
+          'No se pudo agendar la cita en este momento. Verifica tu conexión o sesión.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -114,6 +185,25 @@ export default function BookAppointment() {
             </div>
           ) : (
             <div className="card border-0 shadow-sm p-4 p-md-5 bg-white">
+              {!isAuthenticated && (
+                <div className="alert alert-warning d-flex align-items-center justify-content-between mb-4">
+                  <div>
+                    <i className="bi bi-shield-lock-fill me-2 fs-5"></i>
+                    <span>Debes iniciar sesión para confirmar y registrar tu cita en el sistema.</span>
+                  </div>
+                  <Link to="/login" className="btn btn-warning btn-sm fw-bold text-dark">
+                    Iniciar Sesión
+                  </Link>
+                </div>
+              )}
+
+              {submitError && (
+                <div className="alert alert-danger d-flex align-items-center mb-4">
+                  <i className="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+                  <span>{submitError}</span>
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} noValidate>
                 {/* Pet info */}
                 <h5 className="fw-bold text-dark mb-3 pb-2 border-bottom">

@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { createOrder } from '../services/storageService';
+import { ordenesApi } from '../services/api';
 import { formatPrice } from '../components/ProductCard';
 
 export default function Checkout() {
   const { items, total, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, token, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -17,14 +17,14 @@ export default function Checkout() {
     phone: '',
     street: '',
     apt: '',
-    region: 'Región del Libertador Bernardo O\'Higgins',
+    region: "Región del Libertador Bernardo O'Higgins",
     comuna: 'Rancagua',
     notes: ''
   });
 
   const [paymentMethod, setPaymentMethod] = useState('Webpay Plus / Débito');
-  const [simulateError, setSimulateError] = useState(false);
   const [errors, setErrors] = useState({});
+  const [paymentError, setPaymentError] = useState('');
   const [processing, setProcessing] = useState(false);
 
   // Auto-fill customer data if logged in
@@ -69,8 +69,18 @@ export default function Checkout() {
     return errs;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setPaymentError('');
+
+    if (!isAuthenticated || !token) {
+      setPaymentError(
+        'No se puede realizar la compra sin iniciar sesión. Por favor inicia sesión para validar tu orden en el servidor.'
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -79,51 +89,52 @@ export default function Checkout() {
     }
 
     setProcessing(true);
+    try {
+      const direccionCompleta = formData.apt
+        ? `${formData.street}, ${formData.apt}`
+        : formData.street;
 
-    setTimeout(() => {
+      const payload = {
+        clienteNombre: `${formData.firstName} ${formData.lastName}`.trim(),
+        clienteEmail: formData.email.trim(),
+        direccion: direccionCompleta,
+        comuna: formData.comuna,
+        notas: formData.notes,
+        total,
+        metodoPago: paymentMethod,
+        items: items.map(i => {
+          const unitPrice = i.product.offerPrice || i.product.price;
+          return {
+            codigo: i.product.code,
+            nombre: i.product.name,
+            precio: unitPrice,
+            cantidad: i.quantity,
+            subtotal: unitPrice * i.quantity
+          };
+        })
+      };
+
+      const createdOrder = await ordenesApi.create(payload, token);
+      // Preservar imágenes del carrito para mostrarlas en el comprobante
+      const enrichedOrder = {
+        ...createdOrder,
+        items: (createdOrder.items || []).map(item => {
+          const match = items.find(c => c.product.code === item.code);
+          return { ...item, image: match?.product?.image || '' };
+        })
+      };
+
+      clearCart();
+      navigate('/compra-exitosa', { state: { order: enrichedOrder } });
+    } catch (err) {
+      setPaymentError(
+        err.message ||
+          'No se pudo procesar la compra en este momento. El servidor no respondió o tu sesión no es válida.'
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
       setProcessing(false);
-
-      if (simulateError) {
-        // Navigate to payment error page with order snapshot
-        navigate('/pago-error', {
-          state: {
-            orderData: {
-              id: `2024070${Math.floor(Math.random() * 90 + 10)}`,
-              customer: formData,
-              items: items.map(i => ({
-                code: i.product.code,
-                name: i.product.name,
-                price: i.product.offerPrice || i.product.price,
-                quantity: i.quantity,
-                subtotal: (i.product.offerPrice || i.product.price) * i.quantity,
-                image: i.product.image
-              })),
-              total,
-              paymentMethod
-            }
-          }
-        });
-      } else {
-        // Successful payment
-        const newOrder = createOrder({
-          userId: user?.id || 'ANON',
-          customer: formData,
-          items: items.map(i => ({
-            code: i.product.code,
-            name: i.product.name,
-            price: i.product.offerPrice || i.product.price,
-            quantity: i.quantity,
-            subtotal: (i.product.offerPrice || i.product.price) * i.quantity,
-            image: i.product.image
-          })),
-          total,
-          paymentMethod
-        });
-
-        clearCart();
-        navigate('/compra-exitosa', { state: { order: newOrder } });
-      }
-    }, 1200);
+    }
   };
 
   return (
@@ -140,6 +151,25 @@ export default function Checkout() {
               Total a pagar: {formatPrice(total)}
             </span>
           </div>
+
+          {!isAuthenticated && (
+            <div className="alert alert-warning d-flex align-items-center justify-content-between mb-4">
+              <div>
+                <i className="bi bi-shield-lock-fill fs-5 me-2"></i>
+                <span>Para confirmar tu compra y registrar el pedido en el sistema debes iniciar sesión.</span>
+              </div>
+              <Link to="/login" state={{ from: { pathname: '/checkout' } }} className="btn btn-warning btn-sm fw-bold text-dark">
+                Iniciar Sesión
+              </Link>
+            </div>
+          )}
+
+          {paymentError && (
+            <div className="alert alert-danger d-flex align-items-center mb-4">
+              <i className="bi bi-exclamation-octagon-fill fs-5 me-2"></i>
+              <span>{paymentError}</span>
+            </div>
+          )}
 
           {user && (
             <div className="alert alert-info py-2 px-3 small d-flex align-items-center mb-4">
@@ -377,22 +407,6 @@ export default function Checkout() {
                 </div>
               </div>
 
-              {/* Simulation switch for teacher/evaluation testing */}
-              <div className="mt-4 pt-3 border-top">
-                <div className="form-check form-switch">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="simulateErrorSwitch"
-                    checked={simulateError}
-                    onChange={e => setSimulateError(e.target.checked)}
-                  />
-                  <label className="form-check-label text-muted small" htmlFor="simulateErrorSwitch">
-                    <span className="badge bg-warning text-dark me-1">Evaluación EP2</span>
-                    Simular rechazo de pasarela de pago (para probar vista de <em>"No se pudo realizar el pago"</em>)
-                  </label>
-                </div>
-              </div>
             </div>
 
             {/* Pay CTA */}

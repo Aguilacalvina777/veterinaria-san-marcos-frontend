@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 export default function Navbar() {
-  const { user, logout, switchDemoRole, isStaff, isAdmin } = useAuth();
+  const { user, logout, isStaff, isAdmin } = useAuth();
   const { itemCount } = useCart();
   const [navCollapsed, setNavCollapsed] = useState(true);
   const navigate = useNavigate();
@@ -20,32 +20,15 @@ export default function Navbar() {
 
   return (
     <header className="sticky-top bg-white shadow-sm border-bottom">
-      {/* Demo helper banner for evaluation/teachers */}
+      {/* Top Clinic Info Bar */}
       <div className="bg-dark text-white py-1 px-3 small d-flex flex-wrap justify-content-between align-items-center">
         <div>
-          <span className="badge bg-warning text-dark me-2">Modo Demostración</span>
-          <span className="d-none d-md-inline">Cambio rápido de rol:</span>
-          <button
-            onClick={() => switchDemoRole('Administrador')}
-            className={`btn btn-xs btn-outline-light ms-2 py-0 px-2 small ${isAdmin ? 'active bg-light text-dark' : ''}`}
-            title="Dra. Carolina Morales"
-          >
-            Admin
-          </button>
-          <button
-            onClick={() => switchDemoRole('Recepcionista')}
-            className={`btn btn-xs btn-outline-light ms-1 py-0 px-2 small ${user?.role === 'Recepcionista' ? 'active bg-light text-dark' : ''}`}
-            title="Valeria Muñoz"
-          >
-            Recepción
-          </button>
-          <button
-            onClick={() => switchDemoRole('Dueño de mascota')}
-            className={`btn btn-xs btn-outline-light ms-1 py-0 px-2 small ${user?.role === 'Dueño de mascota' ? 'active bg-light text-dark' : ''}`}
-            title="Carlos González"
-          >
-            Cliente
-          </button>
+          <span className="badge bg-teal text-white me-2" style={{ backgroundColor: '#0d9488' }}>
+            Veterinaria San Marcos
+          </span>
+          <span className="text-white-50">
+            Atención clínica integral y farmacia veterinaria
+          </span>
         </div>
         <div className="d-none d-sm-block text-white-50">
           📍 Av. Bernardo O'Higgins 450, Rancagua | 📞 +56 72 223 4567

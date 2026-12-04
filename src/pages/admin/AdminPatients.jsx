@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { getPets, addMedicalRecord, addVaccineRecord } from '../../services/storageService';
+import React, { useState, useEffect, useCallback } from 'react';
+import { mascotasApi, fichasApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 export default function AdminPatients() {
-  const [pets, setPets] = useState(() => getPets());
-  const [selectedPet, setSelectedPet] = useState(() => pets[0] || null);
+  const { user, token } = useAuth();
+  const [pets, setPets] = useState([]);
+  const [selectedPet, setSelectedPet] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const { user } = useAuth();
 
   // New consultation state
   const [showConsultationModal, setShowConsultationModal] = useState(false);
@@ -26,35 +28,111 @@ export default function AdminPatients() {
     status: 'Al día'
   });
 
-  const refreshPets = () => {
-    const updated = getPets();
-    setPets(updated);
-    if (selectedPet) {
-      const match = updated.find(p => p.id === selectedPet.id);
-      setSelectedPet(match || updated[0]);
+  const loadPetHistory = useCallback(async (pet) => {
+    if (!pet || !token) return pet;
+    try {
+      const fichas = await fichasApi.getByMascota(pet.id, token);
+      return {
+        ...pet,
+        history: (fichas || []).map(f => ({
+          id: f.id,
+          date: f.fecha,
+          vet: f.veterinario,
+          reason: f.motivo,
+          diagnosis: f.diagnostico,
+          treatment: f.tratamiento
+        }))
+      };
+    } catch {
+      return pet;
+    }
+  }, [token]);
+
+  const refreshPets = useCallback(async (keepId = null) => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await mascotasApi.getAll(token);
+      setPets(data || []);
+      const target =
+        (keepId ? (data || []).find(p => p.id === keepId) : null) ||
+        (data || [])[0] ||
+        null;
+      if (target) {
+        const withHistory = await loadPetHistory(target);
+        setSelectedPet(withHistory);
+      } else {
+        setSelectedPet(null);
+      }
+    } catch (err) {
+      setError(err.message || 'No fue posible cargar las fichas de pacientes desde el servidor.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, loadPetHistory]);
+
+  useEffect(() => {
+    refreshPets();
+  }, [refreshPets]);
+
+  const handleSelectPet = async (pet) => {
+    const withHistory = await loadPetHistory(pet);
+    setSelectedPet(withHistory);
+  };
+
+  const handleAddConsultation = async (e) => {
+    e.preventDefault();
+    if (!consultationData.reason || !consultationData.diagnosis || !selectedPet) return;
+    setError('');
+
+    try {
+      await fichasApi.create(
+        {
+          mascotaId: selectedPet.id,
+          mascotaNombre: selectedPet.name,
+          veterinario: consultationData.vet,
+          motivo: consultationData.reason,
+          diagnostico: consultationData.diagnosis,
+          tratamiento: consultationData.treatment
+        },
+        token
+      );
+      setShowConsultationModal(false);
+      setConsultationData({
+        vet: user?.name || 'Dra. Carolina Morales',
+        reason: '',
+        diagnosis: '',
+        treatment: ''
+      });
+      await refreshPets(selectedPet.id);
+    } catch (err) {
+      setError(err.message || 'No se pudo registrar la atención clínica en el servidor.');
     }
   };
 
-  const handleAddConsultation = (e) => {
+  const handleAddVaccine = async (e) => {
     e.preventDefault();
-    if (!consultationData.reason || !consultationData.diagnosis) return;
+    if (!selectedPet) return;
+    setError('');
 
-    addMedicalRecord(selectedPet.id, consultationData);
-    setShowConsultationModal(false);
-    setConsultationData({
-      vet: user?.name || 'Dra. Carolina Morales',
-      reason: '',
-      diagnosis: '',
-      treatment: ''
-    });
-    refreshPets();
-  };
-
-  const handleAddVaccine = (e) => {
-    e.preventDefault();
-    addVaccineRecord(selectedPet.id, vaccineData);
-    setShowVaccineModal(false);
-    refreshPets();
+    try {
+      await fichasApi.create(
+        {
+          mascotaId: selectedPet.id,
+          mascotaNombre: selectedPet.name,
+          veterinario: user?.name || 'Dra. Carolina Morales',
+          motivo: `Vacunación: ${vaccineData.name}`,
+          diagnostico: `Dosis aplicada el ${vaccineData.date} (${vaccineData.status})`,
+          tratamiento: `Próximo refuerzo: ${vaccineData.nextDue}`
+        },
+        token
+      );
+      setShowVaccineModal(false);
+      await refreshPets(selectedPet.id);
+    } catch (err) {
+      setError(err.message || 'No se pudo registrar la vacuna en el servidor.');
+    }
   };
 
   const filteredPets = pets.filter(p =>
@@ -95,7 +173,7 @@ export default function AdminPatients() {
               {filteredPets.map(pet => (
                 <div
                   key={pet.id}
-                  onClick={() => setSelectedPet(pet)}
+                  onClick={() => handleSelectPet(pet)}
                   className={`p-3 rounded border text-start ${
                     selectedPet?.id === pet.id ? 'border-primary bg-light shadow-sm' : 'border-light'
                   }`}

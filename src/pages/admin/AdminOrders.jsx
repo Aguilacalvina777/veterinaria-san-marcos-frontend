@@ -1,15 +1,42 @@
-import React, { useState } from 'react';
-import { getOrders } from '../../services/storageService';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { ordenesApi } from '../../services/api';
 import { formatPrice } from '../../components/ProductCard';
 import ReceiptModal from '../../components/ReceiptModal';
 
 export default function AdminOrders() {
-  const [orders] = useState(() => getOrders());
+  const { token } = useAuth();
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [search, setSearch] = useState('');
 
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+    ordenesApi
+      .getAll(token)
+      .then((data) => {
+        if (active) setOrders(data || []);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || 'No fue posible cargar las órdenes desde el servidor.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
   const filtered = orders.filter(o =>
-    o.id.toLowerCase().includes(search.toLowerCase()) ||
+    String(o.id).toLowerCase().includes(search.toLowerCase()) ||
     o.customer?.firstName?.toLowerCase().includes(search.toLowerCase()) ||
     o.customer?.lastName?.toLowerCase().includes(search.toLowerCase()) ||
     o.customer?.email?.toLowerCase().includes(search.toLowerCase())
@@ -25,6 +52,20 @@ export default function AdminOrders() {
           </p>
         </div>
       </div>
+
+      {error && (
+        <div className="alert alert-danger d-flex align-items-center mb-4">
+          <i className="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="alert alert-light border d-flex align-items-center mb-4">
+          <span className="spinner-border spinner-border-sm me-2 text-primary"></span>
+          <span>Cargando órdenes desde el servidor...</span>
+        </div>
+      )}
 
       {/* Search */}
       <div className="card border-0 shadow-sm p-3 mb-4 bg-white">

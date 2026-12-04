@@ -1,10 +1,33 @@
-import React, { useState } from 'react';
-import { getProducts } from '../services/storageService';
+import React, { useState, useEffect } from 'react';
+import { productosApi } from '../services/api';
 import ProductCard from '../components/ProductCard';
 
 export default function Offers() {
-  const [products] = useState(() => getProducts().filter(p => p.offerPrice != null));
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    productosApi
+      .getAll()
+      .then((data) => {
+        if (!active) return;
+        setProducts((data || []).filter((p) => p.offerPrice != null));
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || 'No fue posible cargar las ofertas desde el servidor.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="container py-5">
@@ -29,13 +52,27 @@ export default function Offers() {
         <span className="badge bg-danger fs-6 px-3 py-2">Hasta 20% OFF</span>
       </div>
 
-      <div className="row g-4">
-        {products.map(product => (
-          <div key={product.code} className="col-12 col-sm-6 col-md-4 col-lg-3">
-            <ProductCard product={product} onViewDetail={setSelectedProduct} />
-          </div>
-        ))}
-      </div>
+      {error && (
+        <div className="alert alert-warning d-flex align-items-center mb-4">
+          <i className="bi bi-wifi-off me-2 fs-5"></i>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-5">
+          <div className="spinner-border text-danger" role="status"></div>
+          <p className="text-muted small mt-2">Cargando ofertas desde el servidor...</p>
+        </div>
+      ) : (
+        <div className="row g-4">
+          {products.map(product => (
+            <div key={product.code} className="col-12 col-sm-6 col-md-4 col-lg-3">
+              <ProductCard product={product} onViewDetail={setSelectedProduct} />
+            </div>
+          ))}
+        </div>
+      )}
 
       {selectedProduct && (
         <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
