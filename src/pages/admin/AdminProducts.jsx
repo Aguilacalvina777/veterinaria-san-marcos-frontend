@@ -172,7 +172,7 @@ export default function AdminProducts() {
               className={`btn btn-sm ${showCriticalOnly ? 'btn-danger' : 'btn-outline-danger'}`}
             >
               <i className="bi bi-exclamation-triangle-fill me-1"></i>
-              Listado Productos Críticos ({getCriticalStockProducts().length})
+              Listado Productos Críticos ({products.filter(p => p.stock <= (p.criticalStock || 15)).length})
             </button>
             {showCriticalOnly && (
               <button onClick={() => setShowCriticalOnly(false)} className="btn btn-outline-secondary btn-sm">

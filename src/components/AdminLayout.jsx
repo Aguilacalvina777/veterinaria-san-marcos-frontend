@@ -1,10 +1,44 @@
 import React from 'react';
-import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+
+class AdminErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMsg: error?.message || 'Error inesperado en la vista.' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="alert alert-danger shadow-sm my-3">
+          <h5 className="fw-bold mb-1">
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            Ocurrió un problema al cargar esta sección
+          </h5>
+          <p className="mb-2 small">{this.state.errorMsg}</p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            onClick={() => this.setState({ hasError: false, errorMsg: '' })}
+          >
+            Reintentar
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function AdminLayout() {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout();
@@ -101,7 +135,9 @@ export default function AdminLayout() {
 
           {/* Main Content Area */}
           <main className="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
-            <Outlet />
+            <AdminErrorBoundary key={location.pathname}>
+              <Outlet />
+            </AdminErrorBoundary>
           </main>
         </div>
       </div>
